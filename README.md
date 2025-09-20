@@ -21,7 +21,11 @@ Options:
 - `--control-flow` (alias `--cf`) enables control-flow obfuscation. With no extra flags it turns on all techniques below.
 - `--cf-opaque`, `--cf-split`, `--cf-branch`, `--cf-exception` let you enable individual control-flow techniques.
 - `--cf-all` is a convenience flag equivalent to providing those `--cf-*` switches.
+- `--const` enables integer constant obfuscation (literals are encoded and recovered at runtime).
+- `--resources` encrypts embedded managed resources and injects a decryptor.
 - `--no-strings` disables string encryption.
 - `--no-rename` disables class renaming.
 
-If only a path is provided, the defaults apply (string encryption + class renaming enabled; control flow disabled).
+If only a path is provided, the defaults apply (string encryption + class renaming enabled; control flow disabled). Constant and resource obfuscation are opt-in via `--const` and `--resources`.
+
+

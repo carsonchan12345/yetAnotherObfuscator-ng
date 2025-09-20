@@ -19,6 +19,8 @@ namespace yetAnotherObfuscator
         public static bool optControlFlow = false;
         public static bool optStrings = true;
         public static bool optRename = true;
+        public static bool optConstants = false;
+        public static bool optResources = false;
         public static ControlFlow.ControlFlowOptions cfOptions = new ControlFlow.ControlFlowOptions();
         public static bool cfOptionsExplicit = false;
         static void Main(string[] args){
@@ -33,8 +35,12 @@ namespace yetAnotherObfuscator
                 ManipulateStrings.PerformStringEncryption(Module);
             if (optRename)
                 ChangeMethodsName.Fire(Module, Default_Assembly);
+            if (optConstants)
+                ConstantObfuscator.Apply(Module);
             if (optControlFlow)
                 ControlFlow.Apply(Module, cfOptions);
+            if (optResources)
+                ResourceObfuscator.Apply(Module);
 
             Console.WriteLine("[+] Saving the obfuscated file");
             SaveToFile(Module, path);
@@ -53,11 +59,13 @@ namespace yetAnotherObfuscator
             Console.WriteLine(@"    `\ \ \   \ \ \/\ \ \ \_\ \  ");
             Console.WriteLine(@"      \ \_\   \ \_\ \_\ \_____\ ");
             Console.WriteLine(@"       \/_/    \/_/\/_/\/_____/ ");
-            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--no-strings] [--no-rename]");
+            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--cf-...] [--const] [--resources] [--no-strings] [--no-rename]");
 
             cfOptions = new ControlFlow.ControlFlowOptions();
             cfOptionsExplicit = false;
             optControlFlow = false;
+            optConstants = false;
+            optResources = false;
 
             if (args != null && args.Length > 0) {
                 foreach (var a in args) {
@@ -72,6 +80,8 @@ namespace yetAnotherObfuscator
                     else if (flag == "--cf-branch") { optControlFlow = true; cfOptions.UseBranchRewrite = true; cfOptionsExplicit = true; }
                     else if (flag == "--cf-exception") { optControlFlow = true; cfOptions.UseExceptionDispatcher = true; cfOptionsExplicit = true; }
                     else if (flag == "--cf-all") { optControlFlow = true; cfOptionsExplicit = true; EnableAllControlFlowOptions(); }
+                    else if (flag == "--const" || flag == "--constants") optConstants = true;
+                    else if (flag == "--resources") optResources = true;
                     else if (flag == "--no-strings") optStrings = false;
                     else if (flag == "--no-rename") optRename = false;
                 }
@@ -93,7 +103,7 @@ namespace yetAnotherObfuscator
             obf_path = path + "._obf.exe";
             Console.WriteLine("[+] Working on: " + path);
             string cfStatus = optControlFlow ? "on (" + ControlFlow.Describe(cfOptions) + ")" : "off";
-            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", control-flow=" + cfStatus);
+            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", constants=" + (optConstants?"on":"off") + ", resources=" + (optResources?"on":"off") + ", control-flow=" + cfStatus);
 
         }
 
