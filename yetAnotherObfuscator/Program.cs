@@ -34,7 +34,10 @@ namespace yetAnotherObfuscator
             if (optStrings)
                 ManipulateStrings.PerformStringEncryption(Module);
             if (optRename)
+            {
                 ChangeMethodsName.Fire(Module, Default_Assembly);
+                AssemblyMetadataObfuscator.Apply(Module);
+            }
             if (optConstants)
                 ConstantObfuscator.Apply(Module);
             if (optControlFlow)

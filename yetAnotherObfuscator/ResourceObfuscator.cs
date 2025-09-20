@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
@@ -20,10 +21,11 @@ namespace yetAnotherObfuscator
 
             byte xorKey = (byte)Randomizer.Next(1, 255);
             bool anyEncrypted = false;
+            var nameMap = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
 
             foreach (var resource in embeddedResources)
             {
-                if (!ShouldEncryptResource(module, resource))
+                if (!ShouldEncryptResource(resource))
                     continue;
 
                 var reader = resource.CreateReader();
@@ -31,7 +33,8 @@ namespace yetAnotherObfuscator
                 for (int i = 0; i < data.Length; i++)
                     data[i] = (byte)(data[i] ^ xorKey);
 
-                var encrypted = new EmbeddedResource(resource.Name, data, resource.Attributes);
+                string newName = RenameResource(resource.Name, nameMap);
+                var encrypted = new EmbeddedResource(newName, data, resource.Attributes);
                 int index = module.Resources.IndexOf(resource);
                 module.Resources[index] = encrypted;
                 anyEncrypted = true;
@@ -41,10 +44,10 @@ namespace yetAnotherObfuscator
                 return;
 
             var helperMethod = InjectHelperMethod(module);
-            RewriteResourceAccess(module, helperMethod, xorKey);
+            RewriteResourceAccess(module, helperMethod, xorKey, nameMap);
         }
 
-        private static bool ShouldEncryptResource(ModuleDef module, EmbeddedResource resource)
+        private static bool ShouldEncryptResource(EmbeddedResource resource)
         {
             if (resource == null)
                 return false;
@@ -55,13 +58,27 @@ namespace yetAnotherObfuscator
                 return false;
             if (resource.ResourceType == ResourceType.AssemblyLinked)
                 return false;
-            if (module.Assembly != null)
-            {
-                var assemblyName = module.Assembly.Name?.String ?? string.Empty;
-                if (!string.IsNullOrEmpty(assemblyName) && !resource.Name.StartsWith(assemblyName, StringComparison.Ordinal))
-                    return false;
-            }
             return true;
+        }
+
+        private static string RenameResource(string originalName, System.Collections.Generic.Dictionary<string, string> map)
+        {
+            if (map.TryGetValue(originalName, out var existing))
+                return existing;
+
+            string suffix = string.Empty;
+            int lastDot = originalName.LastIndexOf('.');
+            if (lastDot >= 0)
+                suffix = originalName.Substring(lastDot);
+
+            string newName;
+            do
+            {
+                newName = GenerateIdentifier(12) + suffix;
+            } while (map.ContainsValue(newName));
+
+            map[originalName] = newName;
+            return newName;
         }
 
         private static MethodDef InjectHelperMethod(ModuleDef module)
@@ -139,7 +156,7 @@ namespace yetAnotherObfuscator
             return helperMethod;
         }
 
-        private static void RewriteResourceAccess(ModuleDef module, MethodDef helper, byte key)
+        private static void RewriteResourceAccess(ModuleDef module, MethodDef helper, byte key, System.Collections.Generic.Dictionary<string, string> nameMap)
         {
             foreach (var type in module.GetTypes())
             {
@@ -167,6 +184,13 @@ namespace yetAnotherObfuscator
                                     instrs[i + 2].OpCode == OpCodes.Call && instrs[i + 2].Operand == helper)
                                     continue;
 
+                                if (i > 0 && instrs[i - 1].OpCode == OpCodes.Ldstr)
+                                {
+                                    string name = instrs[i - 1].Operand as string;
+                                    if (!string.IsNullOrEmpty(name) && nameMap.TryGetValue(name, out var newName))
+                                        instrs[i - 1].Operand = newName;
+                                }
+
                                 instrs.Insert(++i, Instruction.Create(OpCodes.Ldc_I4_S, (sbyte)key));
                                 instrs.Insert(++i, Instruction.Create(OpCodes.Call, helper));
                                 modified = true;
@@ -178,11 +202,20 @@ namespace yetAnotherObfuscator
                     {
                         method.Body.SimplifyBranches();
                         method.Body.OptimizeBranches();
-                        if (method.Body.MaxStack < 2)
-                            method.Body.MaxStack = 2;
+                        if (method.Body.MaxStack < 3)
+                            method.Body.MaxStack = 3;
                     }
                 }
             }
+        }
+
+        private static string GenerateIdentifier(int length)
+        {
+            var chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            var buffer = new char[length];
+            for (int i = 0; i < length; i++)
+                buffer[i] = chars[Randomizer.Next(chars.Length)];
+            return new string(buffer);
         }
     }
 }

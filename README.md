@@ -3,10 +3,11 @@
 A customised version of the original. I tried this during the red team engagement. It is not a one-click bypass tool, but it works well at obfuscating the .NET payloads used for in-memory injection, such as loaded by variants of NetLoader (https://github.com/Flangvik/NetLoader
 ) and Cobalt Strike BOF InlineExecute-Assembly. That significantly lower the chance of detection during memory scans against mainstream EDR.
 
-This version added extra obfuscation on top of the original project. Including:
-- Control flow obfuscation
-- symbol obfuscation
-- Namespace obfuscation
+This version added extra obfuscation on top of the original project, including:
+- Control flow obfuscation (with selectable techniques)
+- Symbol + namespace obfuscation (types, methods, fields, and namespaces)
+- Assembly metadata anonymisation (assembly name, module name, title/description/product strings)
+- Integer constant and embedded resource protection (opt-in)
 
 
 ### Usage
@@ -14,7 +15,7 @@ This version added extra obfuscation on top of the original project. Including:
 Drag and drop the C# exe into `yetAnotherObfuscator.exe` or run from the command line:
 
 ```powershell
-.\yetAnotherObfuscator.exe <PATH_TO_EXE> [--control-flow] [--no-strings] [--no-rename]
+.\yetAnotherObfuscator.exe <PATH_TO_EXE> [--control-flow|--cf-*] [--const] [--resources] [--no-strings] [--no-rename]
 ```
 
 Options:

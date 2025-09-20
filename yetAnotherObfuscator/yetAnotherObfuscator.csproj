@@ -82,6 +82,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AssemblyMetadataObfuscator.cs" />
     <Compile Include="ChangeMethodsName.cs" />
     <Compile Include="ConstantObfuscator.cs" />
     <Compile Include="ControlFlow.cs" />

@@ -96,6 +96,8 @@ namespace SampleAssembly.Resources
                 Assert.AreEqual(message, originalContent);
 
                 ResourceObfuscator.Apply(module);
+                string obfuscatedName = module.Resources.OfType<EmbeddedResource>().First().Name;
+                Assert.AreNotEqual(originalName, obfuscatedName);
                 string obfuscatedPath = WriteModule(module, assemblyPath, "resources");
 
                 var assembly = Assembly.LoadFile(obfuscatedPath);
@@ -106,11 +108,64 @@ namespace SampleAssembly.Resources
 
                 using (var obfModule = ModuleDefMD.Load(obfuscatedPath))
                 {
-                    var obfResource = obfModule.Resources.OfType<EmbeddedResource>().First(r => r.Name == originalName);
+                    var obfResource = obfModule.Resources.OfType<EmbeddedResource>().First();
+                    Assert.AreNotEqual(originalName, obfResource.Name);
                     var encryptedReader = obfResource.CreateReader();
                     var encryptedData = encryptedReader.ReadBytes((int)encryptedReader.Length);
                     string decrypted = Encoding.UTF8.GetString(encryptedData);
                     Assert.AreNotEqual(message, decrypted, "Resource data should be encrypted at rest");
+                }
+            }
+        }
+
+        [TestMethod]
+        public void AssemblyMetadataObfuscator_ObfuscatesAssemblyIdentity()
+        {
+            string source = @"
+using System.Reflection;
+
+[assembly: AssemblyTitle(""SampleTitle"")]
+[assembly: AssemblyDescription(""SampleDescription"")]
+[assembly: AssemblyProduct(""SampleProduct"")]
+[assembly: AssemblyCompany(""SampleCompany"")]
+
+namespace SampleAssembly.Meta
+{
+    public static class Entry
+    {
+        public static string GetAssemblyName()
+        {
+            return Assembly.GetExecutingAssembly().GetName().Name;
+        }
+    }
+}
+";
+
+            string assemblyPath = CompileAssembly(source);
+            using (ModuleDefMD module = ModuleDefMD.Load(assemblyPath))
+            {
+                string originalName = module.Assembly.Name.String;
+                string originalModuleName = module.Name;
+                string originalTitle = module.Assembly.CustomAttributes
+                    .FirstOrDefault(a => a.AttributeType.FullName == "System.Reflection.AssemblyTitleAttribute")?
+                    .ConstructorArguments[0].Value as string;
+
+                AssemblyMetadataObfuscator.Apply(module);
+                string obfuscatedPath = WriteModule(module, assemblyPath, "assembly");
+
+                var obfAssembly = Assembly.LoadFile(obfuscatedPath);
+                Assert.AreNotEqual(originalName, obfAssembly.GetName().Name);
+
+                using (var obfModule = ModuleDefMD.Load(obfuscatedPath))
+                {
+                    Assert.AreNotEqual(originalModuleName, obfModule.Name);
+                    var titleAttr = obfModule.Assembly.CustomAttributes
+                        .FirstOrDefault(a => a.AttributeType.FullName == "System.Reflection.AssemblyTitleAttribute");
+                    if (titleAttr != null && titleAttr.ConstructorArguments.Count > 0)
+                    {
+                        var newTitle = titleAttr.ConstructorArguments[0].Value as string;
+                        Assert.AreNotEqual(originalTitle, newTitle);
+                    }
                 }
             }
         }
