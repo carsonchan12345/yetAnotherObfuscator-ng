@@ -13,14 +13,31 @@ namespace yetAnotherObfuscator {
         public static void Fire(ModuleDefMD moduleDef, Assembly assembly) {
             _ = assembly; // assembly reference not needed for rename logic
 
-            Console.WriteLine("[+] Renaming symbols (types, methods, fields)");
+            Console.WriteLine("[+] Renaming symbols (namespaces, types, methods, fields)");
 
             IEnumerable<TypeDef> types = moduleDef.GetTypes();
             var usedTypeNames = new HashSet<string>(moduleDef.Types
                 .Select(t => GetSafeName(t.Name))
                 .Where(n => !string.IsNullOrEmpty(n)), StringComparer.Ordinal);
+            var usedNamespaces = new HashSet<string>(moduleDef.Types
+                .Select(t => GetSafeName(t.Namespace))
+                .Where(n => !string.IsNullOrEmpty(n)), StringComparer.Ordinal);
+            var namespaceMap = new Dictionary<string, string>(StringComparer.Ordinal);
+            string assemblyRoot = moduleDef.Assembly != null ? GetSafeName(moduleDef.Assembly.Name) : string.Empty;
 
             foreach (TypeDef type in types.ToList()) {
+                string safeNamespace = GetSafeName(type.Namespace);
+                if (!string.IsNullOrEmpty(safeNamespace)) {
+                    if (namespaceMap.TryGetValue(safeNamespace, out var mappedNamespace)) {
+                        type.Namespace = mappedNamespace;
+                    }
+                    else if (ShouldRenameNamespace(type, safeNamespace, assemblyRoot)) {
+                        string newNamespace = GenerateUniqueName(usedNamespaces);
+                        namespaceMap[safeNamespace] = newNamespace;
+                        type.Namespace = newNamespace;
+                    }
+                }
+
                 if (!ShouldRenameType(type))
                     continue;
 
@@ -77,6 +94,24 @@ namespace yetAnotherObfuscator {
             if (!string.IsNullOrEmpty(name) && name.StartsWith("<", StringComparison.Ordinal))
                 return false; // compiler generated
             if (type.FullName == "<Module>")
+                return false;
+            return true;
+        }
+
+        private static bool ShouldRenameNamespace(TypeDef type, string safeNamespace, string assemblyRoot) {
+            if (string.IsNullOrEmpty(safeNamespace))
+                return false;
+            if (type.IsGlobalModuleType)
+                return false;
+            if (type.DeclaringType != null)
+                return false; // nested type will inherit mapped namespace
+            if (string.IsNullOrEmpty(assemblyRoot))
+                return false;
+            if (!safeNamespace.StartsWith(assemblyRoot, StringComparison.Ordinal))
+                return false;
+            if (safeNamespace.StartsWith("System", StringComparison.Ordinal) ||
+                safeNamespace.StartsWith("Microsoft", StringComparison.Ordinal) ||
+                safeNamespace.StartsWith("Mono", StringComparison.Ordinal))
                 return false;
             return true;
         }

@@ -1,10 +1,13 @@
-# yetAnotherObfuscator
+# yetAnotherObfuscator-NG
 
-A C# obfuscator tool that can bypass Windows Defender antivirus. I made this tool mainly as an excuse to learn more about C# and how obfuscators function.
+A customised version of the original. I tried this during the red team engagement. It is not a one-click bypass tool, but it works well at obfuscating the .NET payloads used for in-memory injection, such as loaded by variants of NetLoader (https://github.com/Flangvik/NetLoader
+) and Cobalt Strike BOF InlineExecute-Assembly. That significantly lower the chance of detection during memory scans against mainstream EDR.
 
-This is an **alpha** release, so expect some nice bugs.
+This version added extra obfuscation on top of the original project. Including:
+- Control flow obfuscation
+- symbol obfuscation
+- Namespace obfuscation
 
-![image info](./img/demo.png)
 
 ### Usage
 
@@ -22,7 +25,3 @@ Options:
 - `--no-rename` disables class renaming.
 
 If only a path is provided, the defaults apply (string encryption + class renaming enabled; control flow disabled).
-
-### Contributors ✨
-
-@Resit

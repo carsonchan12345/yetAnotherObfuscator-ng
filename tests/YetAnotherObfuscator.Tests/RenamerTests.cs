@@ -16,31 +16,42 @@ namespace YetAnotherObfuscator.Tests
         private const string SampleSource = @"
 using System;
 
-public interface ICommand
+namespace SampleAssembly.App
 {
-    void Execute();
-}
-
-public abstract class BaseCommand : ICommand
-{
-    public static string Banner = ""Sample"";
-    public abstract void Execute();
-    public void Helper() { Console.WriteLine(Banner); }
-}
-
-public class HelloCommand : BaseCommand
-{
-    public override void Execute()
+    public interface ICommand
     {
-        Helper();
+        void Execute();
     }
 
-    public void NonVirtual()
+    public abstract class BaseCommand : ICommand
     {
-        Console.WriteLine(""Non virtual method"");
+        public static string Banner = ""Sample"";
+        public abstract void Execute();
+        public void Helper() { Console.WriteLine(Banner); }
     }
 
-    public int MutableField = 1;
+    public class HelloCommand : BaseCommand
+    {
+        public override void Execute()
+        {
+            Helper();
+        }
+
+        public void NonVirtual()
+        {
+            Console.WriteLine(""Non virtual method"");
+        }
+
+        public int MutableField = 1;
+    }
+}
+
+namespace External.Library
+{
+    public class ExternalType
+    {
+        public void Dummy() { }
+    }
 }
 ";
 
@@ -50,13 +61,16 @@ public class HelloCommand : BaseCommand
             var assemblyPath = CompileSampleAssembly();
 
             var assembly = Assembly.UnsafeLoadFrom(assemblyPath);
-            using var module = ModuleDefMD.Load(assemblyPath);
+            using ModuleDefMD module = ModuleDefMD.Load(assemblyPath);
 
             var type = module.Types.First(t => t.Name == "HelloCommand");
             var nonVirtualMethod = type.Methods.First(m => m.Name == "NonVirtual");
             var virtualMethod = type.Methods.First(m => m.Name == "Execute");
             var field = type.Fields.First(f => f.Name == "MutableField");
+            var externalType = module.Types.First(t => t.Name == "ExternalType");
 
+            string originalNamespace = type.Namespace?.String ?? string.Empty;
+            string originalExternalNamespace = externalType.Namespace?.String ?? string.Empty;
             string originalTypeName = type.Name;
             string originalNonVirtualName = nonVirtualMethod.Name;
             string originalVirtualName = virtualMethod.Name;
@@ -64,10 +78,12 @@ public class HelloCommand : BaseCommand
 
             ChangeMethodsName.Fire(module, assembly);
 
+            Assert.AreNotEqual(originalNamespace, type.Namespace?.String ?? string.Empty, "App namespace should be obfuscated");
             Assert.AreNotEqual(originalTypeName, type.Name, "Type name should be obfuscated");
             Assert.AreNotEqual(originalNonVirtualName, nonVirtualMethod.Name, "Non-virtual method should be obfuscated");
             Assert.AreNotEqual(originalFieldName, field.Name, "Field name should be obfuscated");
             Assert.AreEqual(originalVirtualName, virtualMethod.Name, "Virtual override must keep original name");
+            Assert.AreEqual(originalExternalNamespace, externalType.Namespace?.String ?? string.Empty, "External namespace should remain untouched");
         }
 
         private static string CompileSampleAssembly()
@@ -76,7 +92,7 @@ public class HelloCommand : BaseCommand
             Directory.CreateDirectory(tempDir);
             string outputPath = Path.Combine(tempDir, "SampleAssembly.exe");
 
-            using var provider = new CSharpCodeProvider();
+            using CSharpCodeProvider provider = new CSharpCodeProvider();
             var parameters = new CompilerParameters
             {
                 GenerateExecutable = true,
