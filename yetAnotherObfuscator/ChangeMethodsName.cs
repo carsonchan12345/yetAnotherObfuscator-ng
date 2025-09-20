@@ -142,8 +142,6 @@ namespace yetAnotherObfuscator {
         private static bool ShouldRenameField(FieldDef field) {
             if (field == null)
                 return false;
-            if (field.IsLiteral && field.HasConstant)
-                return false;
             if (field.IsSpecialName || field.IsRuntimeSpecialName)
                 return false;
             var name = GetSafeName(field.Name);

@@ -32,6 +32,8 @@ namespace SampleAssembly.App
 
     public class HelloCommand : BaseCommand
     {
+        public const int ConstantValue = 42;
+
         public override void Execute()
         {
             Helper();
