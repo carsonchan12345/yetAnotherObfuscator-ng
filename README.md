@@ -24,6 +24,7 @@ Options:
 - `--cf-all` is a convenience flag equivalent to providing those `--cf-*` switches.
 - `--const` enables integer constant obfuscation (literals are encoded and recovered at runtime).
 - `--resources` encrypts embedded managed resources and injects a decryptor.
+- `--no-variables` disables parameter/local variable renaming (enabled by default).
 - `--no-strings` disables string encryption.
 - `--no-rename` disables class renaming.
 

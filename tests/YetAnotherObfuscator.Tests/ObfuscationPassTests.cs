@@ -170,6 +170,55 @@ namespace SampleAssembly.Meta
             }
         }
 
+        [TestMethod]
+        public void VariableObfuscator_RenamesMethodParameters()
+        {
+            string source = @"
+using System;
+
+namespace SampleAssembly.Variables
+{
+    public class Worker
+    {
+        public void DoWork(int count, string message)
+        {
+            string local = message + count;
+            Console.WriteLine(local);
+        }
+    }
+}
+";
+
+            string assemblyPath = CompileAssembly(source);
+            using (ModuleDefMD module = ModuleDefMD.Load(assemblyPath))
+            {
+                var workerType = module.Types.First(t => t.Name == "Worker");
+                var method = workerType.Methods.First(m => m.Name == "DoWork");
+                var originalNames = method.Parameters
+                    .Where(p => p.IsNormalMethodParameter)
+                    .Select(p => p.Name)
+                    .ToArray();
+
+                VariableObfuscator.Apply(module);
+                string obfuscatedPath = WriteModule(module, assemblyPath, "variables");
+
+                using (var obfModule = ModuleDefMD.Load(obfuscatedPath))
+                {
+                    var obfMethod = obfModule.Types.First(t => t.Name == "Worker").Methods.First(m => m.Name == "DoWork");
+                    var obfNames = obfMethod.Parameters
+                        .Where(p => p.IsNormalMethodParameter)
+                        .Select(p => p.Name)
+                        .ToArray();
+
+                    CollectionAssert.AllItemsAreNotNull(obfNames);
+                    for (int i = 0; i < obfNames.Length; i++)
+                    {
+                        Assert.AreNotEqual(originalNames[i], obfNames[i]);
+                    }
+                }
+            }
+        }
+
         private static string CompileAssembly(string source, string embeddedResource = null, string resourceName = null)
         {
             string tempDir = CreateTempDirectory();
