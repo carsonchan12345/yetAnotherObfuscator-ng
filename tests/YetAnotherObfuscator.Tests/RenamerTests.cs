@@ -83,7 +83,7 @@ namespace External.Library
             Assert.AreNotEqual(originalNonVirtualName, nonVirtualMethod.Name, "Non-virtual method should be obfuscated");
             Assert.AreNotEqual(originalFieldName, field.Name, "Field name should be obfuscated");
             Assert.AreEqual(originalVirtualName, virtualMethod.Name, "Virtual override must keep original name");
-            Assert.AreEqual(originalExternalNamespace, externalType.Namespace?.String ?? string.Empty, "External namespace should remain untouched");
+            Assert.AreNotEqual(originalExternalNamespace, externalType.Namespace?.String ?? string.Empty, "External namespaces should also be obfuscated");
         }
 
         private static string CompileSampleAssembly()

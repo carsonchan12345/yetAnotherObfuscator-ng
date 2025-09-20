@@ -219,6 +219,46 @@ namespace SampleAssembly.Variables
             }
         }
 
+        [TestMethod]
+        public void VirtualizationObfuscator_VirtualizesMethod()
+        {
+            string source = @"
+using System;
+
+namespace SampleAssembly.Virtualization
+{
+    public class Calculator
+    {
+        public int Compute(int a, int b)
+        {
+            int sum = a + b;
+            return sum * 2;
+        }
+    }
+}
+";
+
+            string assemblyPath = CompileAssembly(source);
+            using (ModuleDefMD module = ModuleDefMD.Load(assemblyPath))
+            {
+                VirtualizationObfuscator.Apply(module);
+                string obfuscatedPath = WriteModule(module, assemblyPath, "vm");
+
+                var assembly = Assembly.LoadFile(obfuscatedPath);
+                var type = assembly.GetType("SampleAssembly.Virtualization.Calculator");
+                dynamic instance = Activator.CreateInstance(type);
+                int result = instance.Compute(3, 4);
+                Assert.AreEqual(14, result);
+
+                using (var obfModule = ModuleDefMD.Load(obfuscatedPath))
+                {
+                    Assert.IsTrue(obfModule.Types.Any(t => t.Name == nameof(VirtualizationInterpreter)));
+                    var method = obfModule.Types.First(t => t.Name == "Calculator").Methods.First(m => m.Name == "Compute");
+                    Assert.IsTrue(method.Body.Instructions.Any(i => i.OpCode == OpCodes.Call && i.Operand is MethodDef md && md.Name == nameof(VirtualizationInterpreter.Execute)));
+                }
+            }
+        }
+
         private static string CompileAssembly(string source, string embeddedResource = null, string resourceName = null)
         {
             string tempDir = CreateTempDirectory();

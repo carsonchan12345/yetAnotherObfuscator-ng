@@ -22,6 +22,7 @@ namespace yetAnotherObfuscator
         public static bool optConstants = false;
         public static bool optResources = false;
         public static bool optVariables = true;
+        public static bool optVirtualize = false;
         public static ControlFlow.ControlFlowOptions cfOptions = new ControlFlow.ControlFlowOptions();
         public static bool cfOptionsExplicit = false;
         static void Main(string[] args){
@@ -41,6 +42,8 @@ namespace yetAnotherObfuscator
             }
             if (optVariables)
                 VariableObfuscator.Apply(Module);
+            if (optVirtualize)
+                VirtualizationObfuscator.Apply(Module);
             if (optConstants)
                 ConstantObfuscator.Apply(Module);
             if (optControlFlow)
@@ -65,7 +68,7 @@ namespace yetAnotherObfuscator
             Console.WriteLine(@"    `\ \ \   \ \ \/\ \ \ \_\ \  ");
             Console.WriteLine(@"      \ \_\   \ \_\ \_\ \_____\ ");
             Console.WriteLine(@"       \/_/    \/_/\/_/\/_____/ ");
-            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--cf-...] [--const] [--resources] [--no-variables] [--no-strings] [--no-rename]");
+            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--cf-...] [--const] [--resources] [--virtualize] [--no-variables] [--no-strings] [--no-rename]");
 
             cfOptions = new ControlFlow.ControlFlowOptions();
             cfOptionsExplicit = false;
@@ -73,6 +76,7 @@ namespace yetAnotherObfuscator
             optConstants = false;
             optResources = false;
             optVariables = true;
+            optVirtualize = false;
 
             if (args != null && args.Length > 0) {
                 foreach (var a in args) {
@@ -89,10 +93,12 @@ namespace yetAnotherObfuscator
                     else if (flag == "--cf-all") { optControlFlow = true; cfOptionsExplicit = true; EnableAllControlFlowOptions(); }
                     else if (flag == "--const" || flag == "--constants") optConstants = true;
                     else if (flag == "--resources") optResources = true;
+                    else if (flag == "--virtualize" || flag == "--vm") optVirtualize = true;
                     else if (flag == "--no-strings") optStrings = false;
                     else if (flag == "--no-rename") { optRename = false; optVariables = false; }
                     else if (flag == "--no-variables") optVariables = false;
                     else if (flag == "--variables") optVariables = true;
+                    else if (flag == "--no-virtualize") optVirtualize = false;
                 }
             }
             if (optControlFlow && !cfOptionsExplicit)
@@ -112,7 +118,7 @@ namespace yetAnotherObfuscator
             obf_path = path + "._obf.exe";
             Console.WriteLine("[+] Working on: " + path);
             string cfStatus = optControlFlow ? "on (" + ControlFlow.Describe(cfOptions) + ")" : "off";
-            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", variables=" + (optVariables?"on":"off") + ", constants=" + (optConstants?"on":"off") + ", resources=" + (optResources?"on":"off") + ", control-flow=" + cfStatus);
+            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", variables=" + (optVariables?"on":"off") + ", constants=" + (optConstants?"on":"off") + ", resources=" + (optResources?"on":"off") + ", virtualize=" + (optVirtualize?"on":"off") + ", control-flow=" + cfStatus);
 
         }
 

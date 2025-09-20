@@ -105,14 +105,12 @@ namespace yetAnotherObfuscator {
                 return false;
             if (type.DeclaringType != null)
                 return false; // nested type will inherit mapped namespace
-            if (string.IsNullOrEmpty(assemblyRoot))
-                return false;
-            if (!safeNamespace.StartsWith(assemblyRoot, StringComparison.Ordinal))
-                return false;
             if (safeNamespace.StartsWith("System", StringComparison.Ordinal) ||
                 safeNamespace.StartsWith("Microsoft", StringComparison.Ordinal) ||
                 safeNamespace.StartsWith("Mono", StringComparison.Ordinal))
                 return false;
+            if (!string.IsNullOrEmpty(assemblyRoot) && safeNamespace.StartsWith(assemblyRoot, StringComparison.Ordinal))
+                return true;
             return true;
         }
 

@@ -8,6 +8,7 @@ This version added extra obfuscation on top of the original project, including:
 - Symbol + namespace obfuscation (types, methods, fields, and namespaces)
 - Assembly metadata anonymisation (assembly name, module name, title/description/product strings)
 - Integer constant and embedded resource protection (opt-in)
+- Optional IL virtualization via custom interpreter (opt-in)
 
 
 ### Usage
@@ -15,7 +16,7 @@ This version added extra obfuscation on top of the original project, including:
 Drag and drop the C# exe into `yetAnotherObfuscator.exe` or run from the command line:
 
 ```powershell
-.\yetAnotherObfuscator.exe <PATH_TO_EXE> [--control-flow|--cf-*] [--const] [--resources] [--no-strings] [--no-rename]
+.\yetAnotherObfuscator.exe <PATH_TO_EXE> [--control-flow|--cf-*] [--const] [--resources] [--virtualize] [--no-variables] [--no-strings] [--no-rename]
 ```
 
 Options:
@@ -23,11 +24,14 @@ Options:
 - `--cf-opaque`, `--cf-split`, `--cf-branch`, `--cf-exception` let you enable individual control-flow techniques.
 - `--cf-all` is a convenience flag equivalent to providing those `--cf-*` switches.
 - `--const` enables integer constant obfuscation (literals are encoded and recovered at runtime).
-- `--resources` encrypts embedded managed resources and injects a decryptor.
+- `--resources` encrypts embedded managed resources, renames them, and injects a decryptor.
+- `--virtualize` (alias `--vm`) virtualizes eligible methods through a custom interpreter.
 - `--no-variables` disables parameter/local variable renaming (enabled by default).
 - `--no-strings` disables string encryption.
 - `--no-rename` disables class renaming.
 
-If only a path is provided, the defaults apply (string encryption + class renaming enabled; control flow disabled). Constant and resource obfuscation are opt-in via `--const` and `--resources`.
+If only a path is provided, the defaults apply (string encryption + class renaming enabled; control flow disabled). Constant/resource obfuscation and virtualization are opt-in via `--const`, `--resources`, and `--virtualize`.
+
+
 
 

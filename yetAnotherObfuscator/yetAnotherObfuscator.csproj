@@ -87,6 +87,8 @@
     <Compile Include="ConstantObfuscator.cs" />
     <Compile Include="ControlFlow.cs" />
     <Compile Include="ManipulateStrings.cs" />
+    <Compile Include="VirtualizationInterpreter.cs" />
+    <Compile Include="VirtualizationObfuscator.cs" />
     <Compile Include="ResourceHelper.cs" />
     <Compile Include="ResourceObfuscator.cs" />
     <Compile Include="VariableObfuscator.cs" />
