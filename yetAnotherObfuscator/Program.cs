@@ -6,7 +6,6 @@ using dnlib.DotNet.Writer;
 using System.Linq;
 using System.Reflection;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
@@ -17,6 +16,11 @@ namespace yetAnotherObfuscator
     {
         public static string path = "";
         public static string obf_path = "";
+        public static bool optControlFlow = false;
+        public static bool optStrings = true;
+        public static bool optRename = true;
+        public static ControlFlow.ControlFlowOptions cfOptions = new ControlFlow.ControlFlowOptions();
+        public static bool cfOptionsExplicit = false;
         static void Main(string[] args){
             HelpPage(args);
 
@@ -25,8 +29,12 @@ namespace yetAnotherObfuscator
             ModuleDefMD Module = ModuleDefMD.Load(path);
             AssemblyDef Assembly = Module.Assembly;
             
-            ManipulateStrings.PerformStringEncryption(Module);
-            ChangeMethodsName.Fire(Module, Default_Assembly);
+            if (optStrings)
+                ManipulateStrings.PerformStringEncryption(Module);
+            if (optRename)
+                ChangeMethodsName.Fire(Module, Default_Assembly);
+            if (optControlFlow)
+                ControlFlow.Apply(Module, cfOptions);
 
             Console.WriteLine("[+] Saving the obfuscated file");
             SaveToFile(Module, path);
@@ -45,11 +53,32 @@ namespace yetAnotherObfuscator
             Console.WriteLine(@"    `\ \ \   \ \ \/\ \ \ \_\ \  ");
             Console.WriteLine(@"      \ \_\   \ \_\ \_\ \_____\ ");
             Console.WriteLine(@"       \/_/    \/_/\/_/\/_____/ ");
-            
-            if (args.Length == 1) {
-                path = args[0].ToString();
+            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--no-strings] [--no-rename]");
+
+            cfOptions = new ControlFlow.ControlFlowOptions();
+            cfOptionsExplicit = false;
+            optControlFlow = false;
+
+            if (args != null && args.Length > 0) {
+                foreach (var a in args) {
+                    if (System.IO.File.Exists(a)) {
+                        path = a;
+                        continue;
+                    }
+                    var flag = a?.Trim().ToLowerInvariant();
+                    if (flag == "--control-flow" || flag == "--cf") optControlFlow = true;
+                    else if (flag == "--cf-opaque") { optControlFlow = true; cfOptions.UseOpaquePredicates = true; cfOptionsExplicit = true; }
+                    else if (flag == "--cf-split") { optControlFlow = true; cfOptions.UseBlockSplitting = true; cfOptionsExplicit = true; }
+                    else if (flag == "--cf-branch") { optControlFlow = true; cfOptions.UseBranchRewrite = true; cfOptionsExplicit = true; }
+                    else if (flag == "--cf-exception") { optControlFlow = true; cfOptions.UseExceptionDispatcher = true; cfOptionsExplicit = true; }
+                    else if (flag == "--cf-all") { optControlFlow = true; cfOptionsExplicit = true; EnableAllControlFlowOptions(); }
+                    else if (flag == "--no-strings") optStrings = false;
+                    else if (flag == "--no-rename") optRename = false;
+                }
             }
-            else {
+            if (optControlFlow && !cfOptionsExplicit)
+                EnableAllControlFlowOptions();
+            if (string.IsNullOrWhiteSpace(path)) {
                 do {
                     Console.Write("Enter exe path: ");
                     path = Console.ReadLine().Trim();
@@ -63,7 +92,16 @@ namespace yetAnotherObfuscator
             
             obf_path = path + "._obf.exe";
             Console.WriteLine("[+] Working on: " + path);
+            string cfStatus = optControlFlow ? "on (" + ControlFlow.Describe(cfOptions) + ")" : "off";
+            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", control-flow=" + cfStatus);
 
+        }
+
+        static void EnableAllControlFlowOptions() {
+            cfOptions.UseOpaquePredicates = true;
+            cfOptions.UseBlockSplitting = true;
+            cfOptions.UseBranchRewrite = true;
+            cfOptions.UseExceptionDispatcher = true;
         }
 
         static void SaveToFile(ModuleDefMD moduleDef, string path) {

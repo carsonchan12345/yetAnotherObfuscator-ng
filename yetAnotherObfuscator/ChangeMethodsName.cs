@@ -3,61 +3,143 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace yetAnotherObfuscator {
-    class ChangeMethodsName {
-        
+    public static class ChangeMethodsName {
+        private static readonly char[] IdentifierChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".ToCharArray();
+        private static readonly Random RandomGenerator = new Random();
 
         public static void Fire(ModuleDefMD moduleDef, Assembly assembly) {
+            _ = assembly; // assembly reference not needed for rename logic
 
-            Console.WriteLine("[+] Changing classes names");
+            Console.WriteLine("[+] Renaming symbols (types, methods, fields)");
 
             IEnumerable<TypeDef> types = moduleDef.GetTypes();
-            foreach (dnlib.DotNet.TypeDef type in types.ToList()) {                
-                Dictionary<string, string> org_names= new Dictionary<string, string>();
-                string type_random = EncodeString(type.Name);
-                org_names[type_random] = type.Name;
+            var usedTypeNames = new HashSet<string>(moduleDef.Types
+                .Select(t => GetSafeName(t.Name))
+                .Where(n => !string.IsNullOrEmpty(n)), StringComparer.Ordinal);
 
-
-
-                // ignore compiler genertaed attribute
-                // TODO: find better way
-                if (! type.Name.StartsWith("<"))
-                    type.Name = type_random;
-                else {
+            foreach (TypeDef type in types.ToList()) {
+                if (!ShouldRenameType(type))
                     continue;
-                }
-                                
-                // currently worked without chaning methods name
-                // TODO: fix exception here 
-                //foreach (var method in type.Methods) {
-                //    
-                //    if (method.Name == "Main")
-                //        continue;
-                //    if (method.Name == ".ctor" ) {
-                //        continue;
-                //    }
 
-                //    string encode_Str = EncodeString(method.Name);
-                    
-                    
-                    //if (! method.Name.StartsWith("<"))
-                   //     method.Name = encode_Str;
-                   
-                //}
+                type.Name = GenerateUniqueName(usedTypeNames);
+
+                RenameMethods(type);
+                RenameFields(type);
             }
         }
 
-        public static string EncodeString(string str) {
-            // get b64 output without "="
-            int padding = 3 -(str.Length % 3);
-            string curr_str = str + new String('A', padding);
-            var plainTextBytes = System.Text.Encoding.UTF8.GetBytes(curr_str);
-            return System.Convert.ToBase64String(plainTextBytes);
+        private static void RenameMethods(TypeDef type) {
+            if (!type.HasMethods)
+                return;
+
+            if (type.BaseType != null && type.BaseType.FullName == "System.MulticastDelegate")
+                return; // delegate invoke signatures must keep names
+
+            var usedNames = new HashSet<string>(type.Methods
+                .Select(m => GetSafeName(m.Name))
+                .Where(n => !string.IsNullOrEmpty(n)), StringComparer.Ordinal);
+
+            foreach (var method in type.Methods.ToList()) {
+                if (!ShouldRenameMethod(method))
+                    continue;
+
+                method.Name = GenerateUniqueName(usedNames);
+            }
         }
-        
+
+        private static void RenameFields(TypeDef type) {
+            if (!type.HasFields)
+                return;
+
+            var usedNames = new HashSet<string>(type.Fields
+                .Select(f => GetSafeName(f.Name))
+                .Where(n => !string.IsNullOrEmpty(n)), StringComparer.Ordinal);
+
+            foreach (var field in type.Fields.ToList()) {
+                if (!ShouldRenameField(field))
+                    continue;
+
+                field.Name = GenerateUniqueName(usedNames);
+            }
+        }
+
+        private static bool ShouldRenameType(TypeDef type) {
+            if (type == null)
+                return false;
+            if (type.IsGlobalModuleType)
+                return false;
+            if (UTF8String.IsNullOrEmpty(type.Name))
+                return false;
+            var name = GetSafeName(type.Name);
+            if (!string.IsNullOrEmpty(name) && name.StartsWith("<", StringComparison.Ordinal))
+                return false; // compiler generated
+            if (type.FullName == "<Module>")
+                return false;
+            return true;
+        }
+
+        private static bool ShouldRenameMethod(MethodDef method) {
+            if (method == null)
+                return false;
+            if (method.IsConstructor || method.IsStaticConstructor)
+                return false;
+            if (method.IsVirtual)
+                return false;
+            if (method.IsAbstract)
+                return false;
+            var name = GetSafeName(method.Name);
+            if (string.Equals(name, "Main", StringComparison.Ordinal))
+                return false;
+            if (method.IsSpecialName || method.IsRuntimeSpecialName)
+                return false;
+            if (method.HasCustomAttributes && method.CustomAttributes.Any(a => a.AttributeType.Name == "DllImportAttribute"))
+                return false;
+            if (method.IsPinvokeImpl)
+                return false;
+            if (method.HasImplMap)
+                return false;
+            if (!string.IsNullOrEmpty(name) && name.StartsWith("<", StringComparison.Ordinal))
+                return false;
+            return true;
+        }
+
+        private static bool ShouldRenameField(FieldDef field) {
+            if (field == null)
+                return false;
+            if (field.IsLiteral && field.HasConstant)
+                return false;
+            if (field.IsSpecialName || field.IsRuntimeSpecialName)
+                return false;
+            var name = GetSafeName(field.Name);
+            if (!string.IsNullOrEmpty(name) && name.StartsWith("<", StringComparison.Ordinal))
+                return false;
+            if (field.DeclaringType != null && field.DeclaringType.IsEnum && string.Equals(name, "value__", StringComparison.Ordinal))
+                return false;
+            return true;
+        }
+
+        private static string GenerateUniqueName(HashSet<string> used) {
+            string candidate;
+            do {
+                candidate = GetRandomIdentifier(RandomGenerator.Next(8, 14));
+            } while (used.Contains(candidate));
+
+            used.Add(candidate);
+            return candidate;
+        }
+
+        private static string GetRandomIdentifier(int length) {
+            var buffer = new char[length];
+            for (int i = 0; i < length; i++)
+                buffer[i] = IdentifierChars[RandomGenerator.Next(IdentifierChars.Length)];
+            return new string(buffer);
+        }
+
+        private static string GetSafeName(UTF8String value) {
+            return UTF8String.IsNullOrEmpty(value) ? string.Empty : value.String;
+        }
     }
 }
