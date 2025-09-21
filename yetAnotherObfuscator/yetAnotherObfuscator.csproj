@@ -91,6 +91,8 @@
     <Compile Include="VirtualizationObfuscator.cs" />
     <Compile Include="ResourceHelper.cs" />
     <Compile Include="ResourceObfuscator.cs" />
+    <Compile Include="ExceptionObfuscator.cs" />
+    <Compile Include="ArithmeticObfuscator.cs" />
     <Compile Include="VariableObfuscator.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

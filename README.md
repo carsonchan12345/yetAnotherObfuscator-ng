@@ -16,7 +16,7 @@ This version added extra obfuscation on top of the original project, including:
 Drag and drop the C# exe into `yetAnotherObfuscator.exe` or run from the command line:
 
 ```powershell
-.\yetAnotherObfuscator.exe <PATH_TO_EXE> [--control-flow|--cf-*] [--const] [--resources] [--virtualize] [--no-variables] [--no-strings] [--no-rename]
+.\yetAnotherObfuscator.exe <PATH_TO_EXE> [--control-flow|--cf-*] [--const] [--resources] [--virtualize] [--arith] [--fake-eh] [--no-variables] [--no-strings] [--no-rename]
 ```
 
 Options:
@@ -25,6 +25,8 @@ Options:
 - `--cf-all` is a convenience flag equivalent to providing those `--cf-*` switches.
 - `--const` enables integer constant obfuscation (literals are encoded and recovered at runtime).
 - `--resources` encrypts embedded managed resources, renames them, and injects a decryptor.
+- `--arith` turns on arithmetic instruction substitution.
+- `--fake-eh` inserts fake exception handlers into eligible methods.
 - `--virtualize` (alias `--vm`) virtualizes eligible methods through a custom interpreter.
 - `--no-variables` disables parameter/local variable renaming (enabled by default).
 - `--no-strings` disables string encryption.

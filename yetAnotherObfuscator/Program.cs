@@ -23,6 +23,8 @@ namespace yetAnotherObfuscator
         public static bool optResources = false;
         public static bool optVariables = true;
         public static bool optVirtualize = false;
+        public static bool optArithmetic = false;
+        public static bool optFakeEh = false;
         public static ControlFlow.ControlFlowOptions cfOptions = new ControlFlow.ControlFlowOptions();
         public static bool cfOptionsExplicit = false;
         static void Main(string[] args){
@@ -46,10 +48,14 @@ namespace yetAnotherObfuscator
                 VirtualizationObfuscator.Apply(Module);
             if (optConstants)
                 ConstantObfuscator.Apply(Module);
+            if (optArithmetic)
+                ArithmeticObfuscator.Apply(Module);
             if (optControlFlow)
                 ControlFlow.Apply(Module, cfOptions);
             if (optResources)
                 ResourceObfuscator.Apply(Module);
+            if (optFakeEh)
+                ExceptionObfuscator.Apply(Module);
 
             Console.WriteLine("[+] Saving the obfuscated file");
             SaveToFile(Module, path);
@@ -68,7 +74,7 @@ namespace yetAnotherObfuscator
             Console.WriteLine(@"    `\ \ \   \ \ \/\ \ \ \_\ \  ");
             Console.WriteLine(@"      \ \_\   \ \_\ \_\ \_____\ ");
             Console.WriteLine(@"       \/_/    \/_/\/_/\/_____/ ");
-            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--cf-...] [--const] [--resources] [--virtualize] [--no-variables] [--no-strings] [--no-rename]");
+            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--cf-...] [--const] [--resources] [--virtualize] [--arith] [--fake-eh] [--no-variables] [--no-strings] [--no-rename]");
 
             cfOptions = new ControlFlow.ControlFlowOptions();
             cfOptionsExplicit = false;
@@ -77,6 +83,8 @@ namespace yetAnotherObfuscator
             optResources = false;
             optVariables = true;
             optVirtualize = false;
+            optArithmetic = false;
+            optFakeEh = false;
 
             if (args != null && args.Length > 0) {
                 foreach (var a in args) {
@@ -94,8 +102,12 @@ namespace yetAnotherObfuscator
                     else if (flag == "--const" || flag == "--constants") optConstants = true;
                     else if (flag == "--resources") optResources = true;
                     else if (flag == "--virtualize" || flag == "--vm") optVirtualize = true;
+                    else if (flag == "--arith") optArithmetic = true;
+                    else if (flag == "--fake-eh" || flag == "--fakeeh") optFakeEh = true;
                     else if (flag == "--no-strings") optStrings = false;
                     else if (flag == "--no-rename") { optRename = false; optVariables = false; }
+                    else if (flag == "--no-arith") optArithmetic = false;
+                    else if (flag == "--no-fake-eh" || flag == "--no-fakeeh") optFakeEh = false;
                     else if (flag == "--no-variables") optVariables = false;
                     else if (flag == "--variables") optVariables = true;
                     else if (flag == "--no-virtualize") optVirtualize = false;
@@ -118,7 +130,7 @@ namespace yetAnotherObfuscator
             obf_path = path + "._obf.exe";
             Console.WriteLine("[+] Working on: " + path);
             string cfStatus = optControlFlow ? "on (" + ControlFlow.Describe(cfOptions) + ")" : "off";
-            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", variables=" + (optVariables?"on":"off") + ", constants=" + (optConstants?"on":"off") + ", resources=" + (optResources?"on":"off") + ", virtualize=" + (optVirtualize?"on":"off") + ", control-flow=" + cfStatus);
+            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", variables=" + (optVariables?"on":"off") + ", constants=" + (optConstants?"on":"off") + ", resources=" + (optResources?"on":"off") + ", arithmetic=" + (optArithmetic?"on":"off") + ", fake-eh=" + (optFakeEh?"on":"off") + ", virtualize=" + (optVirtualize?"on":"off") + ", control-flow=" + cfStatus);
 
         }
 
