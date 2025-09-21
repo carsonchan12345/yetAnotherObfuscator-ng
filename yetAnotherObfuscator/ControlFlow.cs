@@ -110,7 +110,7 @@ namespace yetAnotherObfuscator
         {
             if (method == null)
                 return false;
-            if (method.Name == "0xb11a1")
+            if (method.Name == "0xb12a2")
                 return false;
             if (!method.HasBody || method.Body == null || !method.Body.HasInstructions)
                 return false;
