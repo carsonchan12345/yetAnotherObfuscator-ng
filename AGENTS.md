@@ -11,3 +11,5 @@ Keep these rules in mind while working on this project:
 7. **Update documentation** – Any user-facing change (flags, behavior, limitations) must be reflected in `README.md` so users know how to invoke the feature.
 
 These guardrails keep future work aligned with the current architecture.
+- Before handing changes back, build and run the sample app (`dotnet build samples/SampleApp/SampleApp.csproj`) through the obfuscator and confirm the obfuscated executable still runs without errors.
+- Before handing changes back, build and run the sample app (`dotnet build samples/SampleApp/SampleApp.csproj`) through the obfuscator and confirm the obfuscated executable still runs without errors.

@@ -37,3 +37,6 @@ If only a path is provided, the defaults apply (string encryption + class renami
 
 
 
+### Sample Application
+
+A ready-made console app lives under `samples/SampleApp`. Build it with `dotnet build samples/SampleApp/SampleApp.csproj`, then point the obfuscator at the produced `SampleApp.exe` to verify that the obfuscated binary still runs without errors.
