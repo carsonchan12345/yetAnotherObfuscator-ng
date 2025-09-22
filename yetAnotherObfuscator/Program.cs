@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
@@ -19,6 +19,7 @@ namespace yetAnotherObfuscator
         public static bool optControlFlow = false;
         public static bool optStrings = true;
         public static bool optRename = true;
+        public static bool optScrubMetadata = false;
         public static bool optConstants = false;
         public static bool optResources = false;
         public static bool optVariables = true;
@@ -35,27 +36,28 @@ namespace yetAnotherObfuscator
             ModuleDefMD Module = ModuleDefMD.Load(path);
             AssemblyDef Assembly = Module.Assembly;
             
-            if (optStrings)
-                ManipulateStrings.PerformStringEncryption(Module);
-            if (optRename)
+            var obfuscationOptions = new ObfuscationOptions
             {
-                ChangeMethodsName.Fire(Module, Default_Assembly);
-                AssemblyMetadataObfuscator.Apply(Module);
-            }
-            if (optVariables)
-                VariableObfuscator.Apply(Module);
-            if (optVirtualize)
-                VirtualizationObfuscator.Apply(Module);
-            if (optConstants)
-                ConstantObfuscator.Apply(Module);
-            if (optArithmetic)
-                ArithmeticObfuscator.Apply(Module);
-            if (optControlFlow)
-                ControlFlow.Apply(Module, cfOptions);
-            if (optResources)
-                ResourceObfuscator.Apply(Module);
-            if (optFakeEh)
-                ExceptionObfuscator.Apply(Module);
+                EncryptStrings = optStrings,
+                Rename = optRename,
+                ScrubMetadata = optScrubMetadata,
+                Variables = optVariables,
+                Virtualize = optVirtualize,
+                Constants = optConstants,
+                Arithmetic = optArithmetic,
+                FakeEh = optFakeEh,
+                Resources = optResources,
+                ControlFlow = optControlFlow,
+                ControlFlowOptions = new ControlFlow.ControlFlowOptions
+                {
+                    UseOpaquePredicates = cfOptions.UseOpaquePredicates,
+                    UseBlockSplitting = cfOptions.UseBlockSplitting,
+                    UseBranchRewrite = cfOptions.UseBranchRewrite,
+                    UseExceptionDispatcher = cfOptions.UseExceptionDispatcher
+                }
+            };
+
+            ObfuscationPipeline.Apply(Module, Default_Assembly, obfuscationOptions);
 
             Console.WriteLine("[+] Saving the obfuscated file");
             SaveToFile(Module, path);
@@ -74,7 +76,7 @@ namespace yetAnotherObfuscator
             Console.WriteLine(@"    `\ \ \   \ \ \/\ \ \ \_\ \  ");
             Console.WriteLine(@"      \ \_\   \ \_\ \_\ \_____\ ");
             Console.WriteLine(@"       \/_/    \/_/\/_/\/_____/ ");
-            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--cf-...] [--const] [--resources] [--virtualize] [--arith] [--fake-eh] [--no-variables] [--no-strings] [--no-rename]");
+            Console.WriteLine("Usage: yetAnotherObfuscator <path> [--control-flow] [--cf-...] [--const] [--resources] [--virtualize] [--arith] [--fake-eh] [--scrub-metadata] [--no-scrub-metadata] [--no-variables] [--no-strings] [--no-rename]");
 
             cfOptions = new ControlFlow.ControlFlowOptions();
             cfOptionsExplicit = false;
@@ -85,6 +87,7 @@ namespace yetAnotherObfuscator
             optVirtualize = false;
             optArithmetic = false;
             optFakeEh = false;
+            optScrubMetadata = false;
 
             if (args != null && args.Length > 0) {
                 foreach (var a in args) {
@@ -104,8 +107,10 @@ namespace yetAnotherObfuscator
                     else if (flag == "--virtualize" || flag == "--vm") optVirtualize = true;
                     else if (flag == "--arith") optArithmetic = true;
                     else if (flag == "--fake-eh" || flag == "--fakeeh") optFakeEh = true;
+                    else if (flag == "--scrub-metadata") optScrubMetadata = true;
+                    else if (flag == "--no-scrub-metadata") optScrubMetadata = false;
                     else if (flag == "--no-strings") optStrings = false;
-                    else if (flag == "--no-rename") { optRename = false; optVariables = false; }
+                    else if (flag == "--no-rename") { optRename = false; optVariables = false; optScrubMetadata = false; }
                     else if (flag == "--no-arith") optArithmetic = false;
                     else if (flag == "--no-fake-eh" || flag == "--no-fakeeh") optFakeEh = false;
                     else if (flag == "--no-variables") optVariables = false;
@@ -130,7 +135,7 @@ namespace yetAnotherObfuscator
             obf_path = path + "._obf.exe";
             Console.WriteLine("[+] Working on: " + path);
             string cfStatus = optControlFlow ? "on (" + ControlFlow.Describe(cfOptions) + ")" : "off";
-            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", variables=" + (optVariables?"on":"off") + ", constants=" + (optConstants?"on":"off") + ", resources=" + (optResources?"on":"off") + ", arithmetic=" + (optArithmetic?"on":"off") + ", fake-eh=" + (optFakeEh?"on":"off") + ", virtualize=" + (optVirtualize?"on":"off") + ", control-flow=" + cfStatus);
+            Console.WriteLine("[+] Options: strings=" + (optStrings?"on":"off") + ", rename=" + (optRename?"on":"off") + ", scrub-metadata=" + (optScrubMetadata?"on":"off") + ", variables=" + (optVariables?"on":"off") + ", constants=" + (optConstants?"on":"off") + ", resources=" + (optResources?"on":"off") + ", arithmetic=" + (optArithmetic?"on":"off") + ", fake-eh=" + (optFakeEh?"on":"off") + ", virtualize=" + (optVirtualize?"on":"off") + ", control-flow=" + cfStatus);
 
         }
 
@@ -143,7 +148,6 @@ namespace yetAnotherObfuscator
 
         static void SaveToFile(ModuleDefMD moduleDef, string path) {
             ModuleWriterOptions moduleWriterOption = new ModuleWriterOptions(moduleDef);
-            moduleWriterOption.MetadataOptions.Flags = moduleWriterOption.MetadataOptions.Flags | MetadataFlags.KeepOldMaxStack;
             moduleWriterOption.Logger = DummyLogger.NoThrowInstance;
             moduleDef.Write(obf_path, moduleWriterOption);
         }

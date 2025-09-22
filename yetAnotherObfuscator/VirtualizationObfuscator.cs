@@ -321,13 +321,40 @@ namespace yetAnotherObfuscator
                 return existingType;
 
             var helperModule = ModuleDefMD.Load(typeof(VirtualizationInterpreter).Module);
-            var helperType = helperModule.Types.First(t => t.Namespace == "yetAnotherObfuscator" && t.Name == nameof(VirtualizationInterpreter));
-            var importer = new Importer(module, ImporterOptions.TryToUseDefs);
-            var map = new Dictionary<IDnlibDef, IDnlibDef>();
-            return CloneType(helperType, importer, module, null, map);
+            try
+            {
+                var importer = new Importer(module, ImporterOptions.TryToUseDefs);
+                var map = new Dictionary<IDnlibDef, IDnlibDef>();
+                var typeNameMap = new Dictionary<string, TypeDef>(StringComparer.Ordinal);
+                var methodNameMap = new Dictionary<string, MethodDef>(StringComparer.Ordinal);
+                var fieldNameMap = new Dictionary<string, FieldDef>(StringComparer.Ordinal);
+                TypeDef interpreterClone = null;
+
+                foreach (var helperType in helperModule.Types)
+                {
+                    if (!string.Equals(helperType.Namespace, "yetAnotherObfuscator", StringComparison.Ordinal))
+                        continue;
+                    if (helperType.Name != nameof(VirtualizationInterpreter) && helperType.Name != nameof(VmOp))
+                        continue;
+
+                    var cloned = CloneType(helperType, importer, module, null, map, typeNameMap, methodNameMap, fieldNameMap);
+                    if (helperType.Name == nameof(VirtualizationInterpreter))
+                        interpreterClone = cloned;
+                }
+
+                if (interpreterClone == null)
+                    throw new InvalidOperationException("Failed to inject virtualization interpreter type.");
+
+                RetargetHelperReferences(module, typeNameMap);
+                return interpreterClone;
+            }
+            finally
+            {
+                helperModule.Dispose();
+            }
         }
 
-        private static TypeDef CloneType(TypeDef source, Importer importer, ModuleDef targetModule, TypeDef parent, Dictionary<IDnlibDef, IDnlibDef> map)
+        private static TypeDef CloneType(TypeDef source, Importer importer, ModuleDef targetModule, TypeDef parent, Dictionary<IDnlibDef, IDnlibDef> map, Dictionary<string, TypeDef> typeNameMap, Dictionary<string, MethodDef> methodNameMap, Dictionary<string, FieldDef> fieldNameMap)
         {
             var baseType = source.BaseType != null ? importer.Import(source.BaseType) : targetModule.CorLibTypes.Object.TypeDefOrRef;
             var cloned = new TypeDefUser(source.Namespace, source.Name, baseType)
@@ -335,6 +362,7 @@ namespace yetAnotherObfuscator
                 Attributes = source.Attributes
             };
             map[source] = cloned;
+            typeNameMap[source.FullName] = cloned;
 
             if (parent != null)
                 parent.NestedTypes.Add(cloned);
@@ -350,11 +378,12 @@ namespace yetAnotherObfuscator
                 };
                 cloned.Fields.Add(clonedField);
                 map[field] = clonedField;
+                fieldNameMap[field.FullName] = clonedField;
             }
 
             foreach (var nested in source.NestedTypes)
             {
-                CloneType(nested, importer, targetModule, cloned, map);
+                CloneType(nested, importer, targetModule, cloned, map, typeNameMap, methodNameMap, fieldNameMap);
             }
 
             foreach (var method in source.Methods)
@@ -365,6 +394,7 @@ namespace yetAnotherObfuscator
                     ImplMap = method.ImplMap
                 };
                 map[method] = clonedMethod;
+                methodNameMap[method.FullName] = clonedMethod;
 
                 if (method.Body != null)
                 {
@@ -418,13 +448,13 @@ namespace yetAnotherObfuscator
                                 clonedInstr.Operand = mappedType;
                                 break;
                             case IMethod m:
-                                clonedInstr.Operand = importer.Import(m);
+                                clonedInstr.Operand = MapMethodOperand(m, map, typeNameMap, methodNameMap, importer);
                                 break;
                             case IField f:
-                                clonedInstr.Operand = importer.Import(f);
+                                clonedInstr.Operand = MapFieldOperand(f, map, typeNameMap, fieldNameMap, importer);
                                 break;
                             case IType t:
-                                clonedInstr.Operand = importer.Import(t);
+                                clonedInstr.Operand = MapTypeOperand(t, typeNameMap, importer);
                                 break;
                         }
                     }
@@ -453,6 +483,171 @@ namespace yetAnotherObfuscator
             return cloned;
         }
 
+        private static IMethodDefOrRef MapMethodDefOrRef(IMethodDefOrRef method, Dictionary<IDnlibDef, IDnlibDef> map, Dictionary<string, TypeDef> typeNameMap, Dictionary<string, MethodDef> methodNameMap, Importer importer)
+        {
+            if (method == null)
+                return null;
+
+            if (methodNameMap != null && methodNameMap.TryGetValue(method.FullName, out var mappedByName))
+                return mappedByName;
+
+            if (method is MethodDef methodDef && map.TryGetValue(methodDef, out var mappedMethod) && mappedMethod is MethodDef mappedDef)
+                return mappedDef;
+
+            if (method is MemberRef memberRef)
+            {
+                if (typeNameMap != null && typeNameMap.TryGetValue(memberRef.DeclaringType.FullName, out var mappedType))
+                {
+                    var match = mappedType.Methods.FirstOrDefault(m => string.Equals(m.Name, memberRef.Name, StringComparison.Ordinal));
+                    if (match != null)
+                        return match;
+                }
+
+                var resolved = memberRef.Resolve();
+                if (resolved is MethodDef resolvedMethod && map.TryGetValue(resolvedMethod, out var mappedResolved) && mappedResolved is MethodDef mappedResolvedMethod)
+                    return mappedResolvedMethod;
+            }
+
+            return (IMethodDefOrRef)importer.Import(method);
+        }
+        private static IMethod MapMethodOperand(IMethod method, Dictionary<IDnlibDef, IDnlibDef> map, Dictionary<string, TypeDef> typeNameMap, Dictionary<string, MethodDef> methodNameMap, Importer importer)
+        {
+            if (method == null)
+                return null;
+
+            if (methodNameMap != null && methodNameMap.TryGetValue(method.FullName, out var mappedByName))
+                return mappedByName;
+
+            if (method is MethodDef methodDef && map.TryGetValue(methodDef, out var mappedMethod) && mappedMethod is MethodDef mappedDef)
+                return mappedDef;
+
+            if (method is MethodSpec methodSpec)
+            {
+                var methodDefOrRef = MapMethodDefOrRef(methodSpec.Method, map, typeNameMap, methodNameMap, importer);
+                var sig = new GenericInstMethodSig();
+                foreach (var arg in methodSpec.GenericInstMethodSig.GenericArguments)
+                    sig.GenericArguments.Add(RemapTypeSig(arg, typeNameMap, importer) ?? arg);
+                return new MethodSpecUser(methodDefOrRef, sig);
+            }
+
+            if (method is MemberRef memberRef)
+                return MapMethodDefOrRef(memberRef, map, typeNameMap, methodNameMap, importer);
+
+            return (IMethodDefOrRef)importer.Import(method);
+        }
+
+        private static IField MapFieldOperand(IField field, Dictionary<IDnlibDef, IDnlibDef> map, Dictionary<string, TypeDef> typeNameMap, Dictionary<string, FieldDef> fieldNameMap, Importer importer)
+        {
+            if (field == null)
+                return null;
+
+            if (fieldNameMap != null && fieldNameMap.TryGetValue(field.FullName, out var mappedFieldByName))
+                return mappedFieldByName;
+
+            if (field is FieldDef fieldDef && map.TryGetValue(fieldDef, out var mappedField) && mappedField is FieldDef mappedFieldDef)
+                return mappedFieldDef;
+
+            if (field is MemberRef memberRef)
+            {
+                if (typeNameMap != null && typeNameMap.TryGetValue(memberRef.DeclaringType.FullName, out var mappedType))
+                {
+                    var match = mappedType.Fields.FirstOrDefault(f => string.Equals(f.Name, memberRef.Name, StringComparison.Ordinal));
+                    if (match != null)
+                        return match;
+                }
+
+                var resolved = memberRef.Resolve();
+                if (resolved is FieldDef resolvedField && map.TryGetValue(resolvedField, out var mappedResolved) && mappedResolved is FieldDef mappedResolvedField)
+                    return mappedResolvedField;
+            }
+
+            return importer.Import(field);
+        }
+
+        private static IType MapTypeOperand(IType type, Dictionary<string, TypeDef> typeNameMap, Importer importer)
+        {
+            if (type == null)
+                return null;
+
+            if (type is TypeDef typeDef)
+                return typeDef;
+
+            if (typeNameMap != null && typeNameMap.TryGetValue(type.FullName, out var mappedType))
+                return mappedType;
+
+            if (type is TypeSpec typeSpec)
+                return new TypeSpecUser(RemapTypeSig(typeSpec.TypeSig, typeNameMap, importer) ?? typeSpec.TypeSig);
+
+            return importer.Import(type);
+        }
+
+        private static ITypeDefOrRef MapTypeDefOrRef(ITypeDefOrRef type, Dictionary<string, TypeDef> typeNameMap, Importer importer)
+        {
+            if (type == null)
+                return null;
+
+            if (type is TypeDef typeDef && typeNameMap != null && typeNameMap.TryGetValue(typeDef.FullName, out var mappedTypeDef))
+                return mappedTypeDef;
+
+            if (typeNameMap != null && typeNameMap.TryGetValue(type.FullName, out var mappedType))
+                return mappedType;
+
+            if (type is TypeSpec typeSpec)
+                return new TypeSpecUser(RemapTypeSig(typeSpec.TypeSig, typeNameMap, importer) ?? typeSpec.TypeSig);
+
+            return importer.Import(type);
+        }
+
+        private static TypeSig RemapTypeSig(TypeSig sig, Dictionary<string, TypeDef> typeNameMap, Importer importer)
+        {
+            if (sig == null)
+                return null;
+
+            switch (sig)
+            {
+                case ValueTypeSig valueTypeSig:
+                    return new ValueTypeSig(MapTypeDefOrRef(valueTypeSig.TypeDefOrRef, typeNameMap, importer));
+                case ClassSig classSig:
+                    return new ClassSig(MapTypeDefOrRef(classSig.TypeDefOrRef, typeNameMap, importer));
+                case GenericInstSig genericInstSig:
+                    var genericType = RemapTypeSig(genericInstSig.GenericType, typeNameMap, importer) as ClassOrValueTypeSig ?? genericInstSig.GenericType;
+                    var remappedGeneric = new GenericInstSig(genericType);
+                    foreach (var argument in genericInstSig.GenericArguments)
+                        remappedGeneric.GenericArguments.Add(RemapTypeSig(argument, typeNameMap, importer) ?? argument);
+                    return remappedGeneric;
+                case SZArraySig szArraySig:
+                    return new SZArraySig(RemapTypeSig(szArraySig.Next, typeNameMap, importer) ?? szArraySig.Next);
+                case ArraySig arraySig:
+                    var remappedNext = RemapTypeSig(arraySig.Next, typeNameMap, importer) ?? arraySig.Next;
+                    var newArray = new ArraySig(remappedNext, arraySig.Rank);
+                    for (int i = 0; i < arraySig.Sizes.Count; i++)
+                        newArray.Sizes.Add(arraySig.Sizes[i]);
+                    for (int i = 0; i < arraySig.LowerBounds.Count; i++)
+                        newArray.LowerBounds.Add(arraySig.LowerBounds[i]);
+                    return newArray;
+                case ByRefSig byRefSig:
+                    return new ByRefSig(RemapTypeSig(byRefSig.Next, typeNameMap, importer) ?? byRefSig.Next);
+                case PtrSig PtrSig:
+                    return new PtrSig(RemapTypeSig(PtrSig.Next, typeNameMap, importer) ?? PtrSig.Next);
+                default:
+                    return sig;
+            }
+        }
+
+        private static void RetargetHelperReferences(ModuleDef module, Dictionary<string, TypeDef> typeNameMap)
+        {
+            if (typeNameMap == null || typeNameMap.Count == 0)
+                return;
+
+            var helperNames = new HashSet<string>(typeNameMap.Keys, StringComparer.Ordinal);
+            foreach (var typeRef in module.GetTypeRefs())
+            {
+                if (!helperNames.Contains(typeRef.FullName))
+                    continue;
+
+                typeRef.ResolutionScope = module;
+            }
+        }
         private static byte[] EncryptBytecode(byte[] bytecode, byte key)
         {
             var result = new byte[bytecode.Length];
